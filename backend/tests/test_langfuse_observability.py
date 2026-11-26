@@ -71,22 +71,23 @@ class ObservationTests(unittest.TestCase):
 
         self.assertEqual(version("langfuse"), "5.2.0")
         exporter = InMemorySpanExporter()
-        client = Langfuse(
-            public_key="pk-lf-smartdocs-runtime-test",
-            secret_key="sk-lf-smartdocs-runtime-test",
-            base_url="https://invalid.local",
-            tracer_provider=TracerProvider(),
-            span_exporter=exporter,
-            should_export_span=is_langfuse_span,
-        )
-        with client.start_as_current_observation(name="smartdocs.rag.query"):
-            with client.start_as_current_observation(name="smartdocs.rag.retrieve"):
-                pass
-        client.flush()
-        spans = exporter.get_finished_spans()
-        self.assertEqual([span.name for span in spans], ["smartdocs.rag.retrieve", "smartdocs.rag.query"])
-        self.assertEqual(spans[0].parent.span_id, spans[1].context.span_id)
-        client.shutdown()
+        with patch.dict(os.environ, {"LANGFUSE_TRACING_ENABLED": "true"}):
+            client = Langfuse(
+                public_key="pk-lf-smartdocs-runtime-test",
+                secret_key="sk-lf-smartdocs-runtime-test",
+                base_url="https://invalid.local",
+                tracer_provider=TracerProvider(),
+                span_exporter=exporter,
+                should_export_span=is_langfuse_span,
+            )
+            with client.start_as_current_observation(name="smartdocs.rag.query"):
+                with client.start_as_current_observation(name="smartdocs.rag.retrieve"):
+                    pass
+            client.flush()
+            spans = exporter.get_finished_spans()
+            self.assertEqual([span.name for span in spans], ["smartdocs.rag.retrieve", "smartdocs.rag.query"])
+            self.assertEqual(spans[0].parent.span_id, spans[1].context.span_id)
+            client.shutdown()
 
     def test_enabled_creates_root_once_per_query_without_content(self):
         client = self._client_mock()
