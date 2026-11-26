@@ -46,6 +46,7 @@ services:
       context: ./backend
     container_name: auto-manual-ai-worker
     command: sh scripts/start_worker.sh
+    restart: unless-stopped
     volumes:
       - ./backend/app:/app/app
       - ./backend/scripts:/app/scripts

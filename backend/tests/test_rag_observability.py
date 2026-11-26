@@ -195,7 +195,10 @@ class RagObservabilityTests(unittest.TestCase):
         self.settings.chat_answer_cache_semantic_enabled = False
         request = SimpleNamespace(app=SimpleNamespace(version="0.1.0"),
                                   client=SimpleNamespace(host="test"))
-        payload = ChatRequest(document_id="private document", question="private question")
+        payload = ChatRequest(
+            document_id="00000000-0000-0000-0000-000000000001",
+            question="private question",
+        )
         cached = {"id": "cache-id", "question": "private question",
                   "answer": "private answer", "sources": []}
         with patch.object(telemetry, "get_settings", return_value=self.settings), patch.object(

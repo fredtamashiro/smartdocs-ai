@@ -14,6 +14,7 @@ from app.services.query_strategy_service import (
     is_vague_question,
 )
 from app.services.rag_service import build_context_from_chunks
+from app.services.retrieval_selection_service import add_candidate, deduplication_key as _deduplication_key
 from app.services.theme_service import format_theme_rules, get_theme_or_default
 
 logger = logging.getLogger(__name__)
@@ -126,12 +127,6 @@ def _build_answer_context(chunks: list[dict[str, Any]]) -> str:
         max_chunks=max(settings.max_answer_context_chunks, 1),
         max_chars_per_chunk=max(settings.max_answer_context_chars_per_chunk, 200),
     )
-
-
-def _deduplication_key(metadata: dict[str, Any]) -> tuple[Any, Any]:
-    """Prefer a real chunk index, including zero; fall back to page only if absent."""
-    chunk_index = metadata.get("chunk_index")
-    return metadata.get("document_id"), chunk_index if chunk_index is not None else metadata.get("page")
 
 
 def _is_objective_question(question: str) -> bool:
@@ -308,48 +303,12 @@ def _retrieve_context_impl(state: ManualGraphState) -> tuple[ManualGraphState, i
             raw_candidates.extend(chunks)
 
         for chunk in chunks:
-            chunk_index = chunk.get("chunk_index")
-            metadata = {
-                **chunk.get("metadata", {}),
-                "document_id": (
-                    state.get("document_id")
-                    or chunk.get("metadata", {}).get("document_id")
-                ),
-                "page": chunk.get("page") or chunk.get("metadata", {}).get("page"),
-                "chunk_index": (chunk_index if chunk_index is not None
-                                else chunk.get("metadata", {}).get("chunk_index")),
-            }
-
-            preview_text = (
-                chunk.get("metadata", {}).get("summary")
-                or chunk.get("content", "")
-            )[:1000]
-
-            normalized_chunk = {
-                "content": chunk["content"],
-                "retrieval_content": (
-                    chunk.get("embedding_content")
-                    or chunk.get("retrieval_content")
-                    or chunk["content"]
-                ),
-                "metadata": metadata,
-                "score": chunk["score"],
-                "title": chunk.get("metadata", {}).get("title"),
-                "summary": chunk.get("metadata", {}).get("summary"),
-                "preview_for_grader": preview_text,
-            }
-
-            key = _deduplication_key(metadata)
+            key, selected = add_candidate(
+                candidates_by_key, chunk, query, state.get("document_id")
+            )
             if retrieval_stages() is not None:
                 raw_keys[id(chunk)] = key
-            existing_chunk = candidates_by_key.get(key)
-
-            if existing_chunk is None or chunk["score"] < existing_chunk["score"]:
-                candidates_by_key[key] = {
-                    **normalized_chunk,
-                    "matched_query": query,
-                }
-                if retrieval_stages() is not None:
+                if selected:
                     raw_winners[key] = chunk
 
     all_candidates = list(candidates_by_key.values())

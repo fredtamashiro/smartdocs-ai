@@ -46,6 +46,114 @@ def remove_file_if_exists(file_path: str | None) -> bool:
     return True
 
 
+def _process_document(
+    job_id: str,
+    saved_file: dict,
+    theme_id: str,
+    chunk_size: int,
+    chunk_overlap: int,
+    batch_size: int,
+) -> tuple[dict, dict, dict, dict, dict, dict]:
+    """Run the processing stages and report progress for a prepared upload."""
+    update_processing_job(
+        job_id,
+        {
+            "status": STATUS_PROCESSING,
+            "progress": 5,
+            "current_step": "Extraindo texto do PDF",
+        },
+    )
+    extracted_text = extract_text_from_pdf(saved_file["path"])
+
+    update_processing_job(
+        job_id,
+        {"progress": 15, "current_step": "Gerando chunks do documento"},
+    )
+    chunks = split_text_into_chunks(
+        pages=extracted_text["pages"],
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
+    )
+    saved_chunks = save_chunks_to_json(
+        chunks=chunks,
+        source_file_path=extracted_text["file_path"],
+    )
+
+    update_processing_job(
+        job_id,
+        {
+            "progress": 30,
+            "current_step": "Enriquecendo chunks com IA",
+            "partial_result": {
+                "chunks_file": saved_chunks["chunks_file"],
+                "total_chunks": saved_chunks["total_chunks"],
+            },
+        },
+    )
+
+    def update_enrichment_progress(processed_chunks: int, total_chunks: int) -> None:
+        enrichment_progress = 30 + int((processed_chunks / total_chunks) * 50)
+        update_processing_job(
+            job_id,
+            {
+                "progress": min(enrichment_progress, 80),
+                "current_step": (
+                    f"Enriquecendo chunks com IA ({processed_chunks}/{total_chunks})"
+                ),
+                "partial_result": {
+                    "chunks_file": saved_chunks["chunks_file"],
+                    "total_chunks": saved_chunks["total_chunks"],
+                    "processed_chunks": processed_chunks,
+                },
+            },
+        )
+
+    enriched_chunks = enrich_all_chunks_file(
+        chunks_file=saved_chunks["chunks_file"],
+        batch_size=batch_size,
+        theme_id=theme_id,
+        progress_callback=update_enrichment_progress,
+    )
+
+    update_processing_job(
+        job_id,
+        {
+            "progress": 80,
+            "current_step": "Indexando chunks enriquecidos no pgvector",
+            "partial_result": {
+                "chunks_file": saved_chunks["chunks_file"],
+                "enriched_chunks_file": enriched_chunks["enriched_chunks_file"],
+                "total_chunks": saved_chunks["total_chunks"],
+                "total_enriched_chunks": enriched_chunks["total_enriched_chunks"],
+            },
+        },
+    )
+    indexed_document = index_enriched_chunks_in_pgvector(
+        enriched_chunks_file=enriched_chunks["enriched_chunks_file"],
+    )
+
+    update_processing_job(
+        job_id,
+        {"progress": 90, "current_step": "Gerando resumo do documento"},
+    )
+    document_summary = generate_document_summary(
+        enriched_chunks_file=enriched_chunks["enriched_chunks_file"],
+        theme_id=theme_id,
+    )
+    theme = find_theme_by_id(theme_id)
+    if theme is None:
+        raise ValueError("Tema informado não encontrado.")
+
+    return (
+        extracted_text,
+        saved_chunks,
+        enriched_chunks,
+        indexed_document,
+        document_summary,
+        theme,
+    )
+
+
 def run_smart_ingest_job(
     job_id: str,
     saved_file: dict,
@@ -62,9 +170,6 @@ def run_smart_ingest_job(
     original_filename: str | None = saved_file.get("original_filename")
     uploaded_file_storage = "postgres_temp"
     temp_file_path: str | None = None
-    extracted_text = None
-    saved_chunks = None
-    indexed_document = None
     uploaded_file_deleted = False
 
     try:
@@ -91,113 +196,16 @@ def run_smart_ingest_job(
             "path": temp_file_path,
         }
 
-        update_processing_job(
-            job_id,
-            {
-                "status": STATUS_PROCESSING,
-                "progress": 5,
-                "current_step": "Extraindo texto do PDF",
-            },
+        (
+            extracted_text,
+            saved_chunks,
+            enriched_chunks,
+            indexed_document,
+            document_summary,
+            theme,
+        ) = _process_document(
+            job_id, saved_file, theme_id, chunk_size, chunk_overlap, batch_size
         )
-
-        extracted_text = extract_text_from_pdf(saved_file["path"])
-
-        update_processing_job(
-            job_id,
-            {
-                "progress": 15,
-                "current_step": "Gerando chunks do documento",
-            },
-        )
-
-        chunks = split_text_into_chunks(
-            pages=extracted_text["pages"],
-            chunk_size=chunk_size,
-            chunk_overlap=chunk_overlap,
-        )
-
-        saved_chunks = save_chunks_to_json(
-            chunks=chunks,
-            source_file_path=extracted_text["file_path"],
-        )
-
-        update_processing_job(
-            job_id,
-            {
-                "progress": 30,
-                "current_step": "Enriquecendo chunks com IA",
-                "partial_result": {
-                    "chunks_file": saved_chunks["chunks_file"],
-                    "total_chunks": saved_chunks["total_chunks"],
-                },
-            },
-        )
-
-        def update_enrichment_progress(
-            processed_chunks: int,
-            total_chunks: int,
-        ) -> None:
-            enrichment_progress = 30 + int((processed_chunks / total_chunks) * 50)
-
-            update_processing_job(
-                job_id,
-                {
-                    "progress": min(enrichment_progress, 80),
-                    "current_step": (
-                        f"Enriquecendo chunks com IA "
-                        f"({processed_chunks}/{total_chunks})"
-                    ),
-                    "partial_result": {
-                        "chunks_file": saved_chunks["chunks_file"],
-                        "total_chunks": saved_chunks["total_chunks"],
-                        "processed_chunks": processed_chunks,
-                    },
-                },
-            )
-
-        enriched_chunks = enrich_all_chunks_file(
-            chunks_file=saved_chunks["chunks_file"],
-            batch_size=batch_size,
-            theme_id=theme_id,
-            progress_callback=update_enrichment_progress,
-        )
-
-        update_processing_job(
-            job_id,
-            {
-                "progress": 80,
-                "current_step": "Indexando chunks enriquecidos no pgvector",
-                "partial_result": {
-                    "chunks_file": saved_chunks["chunks_file"],
-                    "enriched_chunks_file": enriched_chunks["enriched_chunks_file"],
-                    "total_chunks": saved_chunks["total_chunks"],
-                    "total_enriched_chunks": enriched_chunks["total_enriched_chunks"],
-                },
-            },
-        )
-
-        indexed_document = index_enriched_chunks_in_pgvector(
-            enriched_chunks_file=enriched_chunks["enriched_chunks_file"],
-        )
-
-        update_processing_job(
-            job_id,
-            {
-                "progress": 90,
-                "current_step": "Gerando resumo do documento",
-            },
-        )
-
-        document_summary = generate_document_summary(
-            enriched_chunks_file=enriched_chunks["enriched_chunks_file"],
-            theme_id=theme_id,
-        )
-
-        theme = find_theme_by_id(theme_id)
-
-        if theme is None:
-            raise ValueError("Tema informado não encontrado.")
-
         theme_name = theme["name"]
 
         document_payload = {

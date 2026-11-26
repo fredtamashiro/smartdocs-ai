@@ -32,6 +32,10 @@ def _validate_pdf_upload(file: UploadFile) -> tuple[str, bytes]:
             f"O limite e de {settings.max_upload_file_size_mb} MB."
         )
 
+    # Acrobat accepts the header within the first 1024 bytes of a PDF.
+    if b"%PDF-" not in file_data[:1024]:
+        raise ValueError("O arquivo enviado nao possui um cabecalho PDF valido.")
+
     return file_extension, file_data
 
 

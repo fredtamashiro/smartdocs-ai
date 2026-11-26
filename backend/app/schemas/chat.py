@@ -1,6 +1,7 @@
 from typing import Any
+from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ChatRequest(BaseModel):
@@ -25,6 +26,12 @@ class ChatRequest(BaseModel):
         le=10,
         description="Quantidade de chunks recuperados para montar o contexto.",
     )
+
+    @field_validator("document_id")
+    @classmethod
+    def validate_document_id(cls, value: str) -> str:
+        UUID(value)
+        return value
 
 
 class ChatResponse(BaseModel):

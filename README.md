@@ -52,6 +52,7 @@ Documentação visual:
 
 ## Documentação
 
+- [Diretrizes de engenharia](AGENTS.md): critérios flexíveis para código, arquitetura, testes, entrega, segurança e privacidade nas próximas mudanças.
 - [Avaliação sintética do RAG](docs/evaluation.md): 18 casos versionados, juízes semânticos, captura local controlada do contexto real, calibração auditável e revisão humana; publicação explícita no Langfuse.
 - [Diagnóstico RAG 4A](docs/rag-diagnosis-4a.md): análise de `aur-05`, `aur-07` e `bor-06`, causas prováveis e plano de validação da 4B.
 - [Diagnóstico da recuperação 4B.1](docs/rag-retrieval-diagnosis-4b1.md): rastreamento dirigido de `aur-05` e `bor-06`, perda de chunks e parâmetros de seleção.
@@ -141,6 +142,10 @@ Os exemplos de configuração estão em:
 O guia inicial de deploy está em:
 
 - [docs/deploy-railway.md](docs/deploy-railway.md)
+
+## Validação automática
+
+O [workflow de CI](.github/workflows/ci.yml) executa os testes do backend e o lint e build do frontend em pushes e pull requests. Os testes do backend usam mocks para integrações externas; o checklist de [pré-deploy](docs/pre-deploy-checklist.md) cobre a validação com serviços em execução.
 
 ## Roadmap
 

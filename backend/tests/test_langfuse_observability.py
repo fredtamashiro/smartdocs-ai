@@ -24,7 +24,10 @@ class ObservationTests(unittest.TestCase):
             langfuse_sample_rate=1.0, app_env="test",
         )
         self.request = SimpleNamespace(app=SimpleNamespace(version="0.1.0"))
-        self.payload = ChatRequest(document_id="document", question="private question")
+        self.payload = ChatRequest(
+            document_id="00000000-0000-0000-0000-000000000001",
+            question="private question",
+        )
         self.response = ChatResponse(question="private question", answer="private answer", sources=[])
 
     def _client_mock(self):

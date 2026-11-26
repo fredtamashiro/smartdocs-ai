@@ -15,6 +15,7 @@
 - [ ] confirmar `COOKIE_DOMAIN` correto
 - [ ] confirmar endpoint `/auth/admin/seed` removido
 - [ ] confirmar upload e delete protegidos por admin
+- [ ] confirmar que upload rejeita arquivo sem cabeçalho PDF, mesmo com extensão `.pdf`
 
 ## Banco e bootstrap
 
@@ -28,6 +29,7 @@
 
 - [ ] confirmar Redis conectado
 - [ ] confirmar worker rodando
+- [ ] confirmar que o worker permanece ativo após pelo menos 7 minutos sem jobs, sem reinícios inesperados
 - [ ] confirmar Smart Ingest processa jobs da fila
 - [ ] confirmar job `failed` registra erro
 
@@ -49,6 +51,7 @@
 
 ## Testes finais
 
+- [ ] confirmar que os jobs de backend e frontend do CI passaram
 - [ ] `GET /health/database`
 - [ ] `GET /health/redis`
 - [ ] `GET /documents`
