@@ -1,5 +1,8 @@
 """Critical authorization and upload behavior without external services."""
 
+import os
+import subprocess
+import sys
 import unittest
 from io import BytesIO
 from types import SimpleNamespace
@@ -10,7 +13,7 @@ from jose import jwt
 from pydantic import ValidationError
 
 from app.api import admin_auth
-from app.config import Settings
+from app.config import Settings, validate_api_security
 from app.schemas.chat import ChatRequest
 from app.services import uploaded_file_service
 
@@ -98,17 +101,52 @@ class ProductionSettingsTests(unittest.TestCase):
 
     def test_production_requires_strong_jwt_secret(self):
         for secret in ("change-this-secret-in-production", "short"):
-            with self.subTest(secret=secret), self.assertRaisesRegex(
-                ValidationError, "JWT_SECRET_KEY"
-            ):
-                self.settings(jwt_secret_key=secret)
+            with self.subTest(secret=secret), self.assertRaisesRegex(ValueError, "JWT_SECRET_KEY"):
+                validate_api_security(self.settings(jwt_secret_key=secret))
 
     def test_production_requires_secure_cookie(self):
-        with self.assertRaisesRegex(ValidationError, "COOKIE_SECURE"):
-            self.settings(cookie_secure=False)
+        with self.assertRaisesRegex(ValueError, "COOKIE_SECURE"):
+            validate_api_security(self.settings(cookie_secure=False))
 
     def test_production_accepts_secure_settings(self):
-        self.assertTrue(self.settings().cookie_secure)
+        validate_api_security(self.settings())
+
+    def test_worker_import_does_not_require_api_auth_settings(self):
+        environment = {
+            **os.environ,
+            "APP_ENV": "production",
+            "OPENAI_API_KEY": "test-key",
+            "JWT_SECRET_KEY": "change-this-secret-in-production",
+            "COOKIE_SECURE": "false",
+        }
+        result = subprocess.run(
+            [sys.executable, "-c", "import app.workers.smart_ingest_worker"],
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_api_startup_rejects_unsafe_auth_settings(self):
+        environment = {
+            **os.environ,
+            "APP_ENV": "production",
+            "OPENAI_API_KEY": "test-key",
+            "JWT_SECRET_KEY": "change-this-secret-in-production",
+            "COOKIE_SECURE": "false",
+        }
+        result = subprocess.run(
+            [sys.executable, "-c", "import app.main"],
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("JWT_SECRET_KEY", result.stderr)
 
 
 if __name__ == "__main__":

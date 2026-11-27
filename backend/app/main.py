@@ -8,9 +8,10 @@ from app.api.routes.health import router as health_router
 from app.api.routes.processing_jobs import router as processing_jobs_router
 from app.api.routes.themes import router as themes_router
 from app.api.routes.usage_logs import router as usage_logs_router
-from app.config import get_settings
+from app.config import get_settings, validate_api_security
 
 settings = get_settings()
+validate_api_security(settings)
 origins = [
     origin.strip()
     for origin in settings.frontend_origins.split(",")

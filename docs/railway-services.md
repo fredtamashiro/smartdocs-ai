@@ -86,7 +86,8 @@ Mesmas variáveis principais da API:
 - `OPENAI_EMBEDDING_MODEL`
 - `MAX_UPLOAD_FILE_SIZE_MB`
 - `MIN_ENRICHED_CHUNK_QUALITY_SCORE`
-- `JWT_SECRET_KEY`
+
+`JWT_SECRET_KEY` e `COOKIE_SECURE` são exigidos na inicialização da API em produção; o worker não usa autenticação HTTP.
 
 Observação:
 

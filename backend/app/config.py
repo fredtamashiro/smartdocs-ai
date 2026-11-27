@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -69,20 +69,6 @@ class Settings(BaseSettings):
         normalized = value.strip()
         return normalized or None
 
-    @model_validator(mode="after")
-    def validate_production_security(self):
-        if self.app_env.strip().lower() == "production":
-            if (
-                self.jwt_secret_key == "change-this-secret-in-production"
-                or len(self.jwt_secret_key.strip()) < 32
-            ):
-                raise ValueError(
-                    "JWT_SECRET_KEY deve ter pelo menos 32 caracteres e nao ser o valor padrao em producao"
-                )
-            if not self.cookie_secure:
-                raise ValueError("COOKIE_SECURE deve ser true em producao")
-        return self
-
     class Config:
         """Configura como o Pydantic carrega variaveis do arquivo .env."""
         env_file = Path(__file__).resolve().parents[1] / ".env"
@@ -92,3 +78,19 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def validate_api_security(settings: Settings) -> None:
+    """Reject unsafe authentication settings when starting the HTTP API."""
+    if settings.app_env.strip().lower() != "production":
+        return
+
+    if (
+        settings.jwt_secret_key == "change-this-secret-in-production"
+        or len(settings.jwt_secret_key.strip()) < 32
+    ):
+        raise ValueError(
+            "JWT_SECRET_KEY deve ter pelo menos 32 caracteres e nao ser o valor padrao em producao"
+        )
+    if not settings.cookie_secure:
+        raise ValueError("COOKIE_SECURE deve ser true em producao")
