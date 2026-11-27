@@ -9,6 +9,7 @@ import { ArchitectureFlow } from "@/components/home/architecture-flow";
 import { ArchitectureSummary } from "@/components/home/architecture-summary";
 import { CapabilityCards } from "@/components/home/capability-cards";
 import { DeploySection } from "@/components/home/deploy-section";
+import { EngineeringPractices } from "@/components/home/engineering-practices";
 import { HeroSection } from "@/components/home/hero-section";
 import { MvpHighlights } from "@/components/home/mvp-highlights";
 import { ObservabilityHighlight } from "@/components/home/observability-highlight";
@@ -68,6 +69,7 @@ export default function Home() {
           <ArchitectureFlow />
         </section>
         <MvpHighlights />
+        <EngineeringPractices />
         <ObservabilityHighlight />
         <DeploySection />
       </main>

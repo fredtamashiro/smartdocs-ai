@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 export const appNavItems = [
   { label: "Início", href: "/" },
   { label: "Ver Demo", href: "/documentos" },
+  { label: "Engenharia", href: "/#engenharia" },
   { label: "Observabilidade", href: "/observabilidade" },
 ] as const;
 
